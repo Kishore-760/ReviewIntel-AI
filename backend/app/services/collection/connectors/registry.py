@@ -43,8 +43,8 @@ class ConnectorDefinition:
 
         return ConnectorStatus(
             platform=self.platform,
-            status="not_implemented",
-            message="Provider collection adapter is not implemented yet.",
+            status="ready",
+            message="Connector is configured. Start collection from the saved analysis.",
         )
 
 
@@ -52,20 +52,27 @@ class GooglePlayConnector(ConnectorDefinition):
     def __init__(self) -> None:
         super().__init__(
             platform="google_play",
-            required_environment=("GOOGLE_PLAY_PACKAGE_NAME", "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"),
+            required_environment=("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON",),
         )
 
 
 class AppleAppStoreConnector(ConnectorDefinition):
     def __init__(self) -> None:
-        super().__init__(platform="apple_app_store", required_environment=("APPLE_APP_ID",))
+        super().__init__(
+            platform="apple_app_store",
+            required_environment=("APPLE_ISSUER_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY"),
+        )
 
 
 class RedditConnector(ConnectorDefinition):
     def __init__(self) -> None:
         super().__init__(
             platform="reddit",
-            required_environment=("REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET"),
+            required_environment=(
+                "REDDIT_CLIENT_ID",
+                "REDDIT_CLIENT_SECRET",
+                "REDDIT_REFRESH_TOKEN",
+            ),
         )
 
 
@@ -123,6 +130,7 @@ class ConnectorRegistry:
             "youtube": "youtube",
             "trustpilot": "trustpilot",
             "csv": "csv_upload",
+            "authorized-website": "authorized_website",
         }
         platform = platform_by_source.get(source_names[0], source_names[0])
         return self.get_status(platform)

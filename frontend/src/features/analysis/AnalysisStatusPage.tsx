@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowRight, CircleCheck, CircleDashed, Clock3, ExternalLink,
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { getAnalysis, getApiErrorMessage, queueSentimentAnalysis, uploadCsvReviews } from "../../lib/api";
+import { getAnalysis, getApiErrorMessage, queueSentimentAnalysis, startReviewCollection, uploadCsvReviews } from "../../lib/api";
 import type { Analysis, CsvImportResult } from "../../types/analysis";
 
 const sourceNames: Record<string, string> = {
@@ -11,7 +11,20 @@ const sourceNames: Record<string, string> = {
   reddit: "Reddit",
   youtube: "YouTube",
   trustpilot: "Trustpilot",
+  authorized_website: "Authorized review provider",
   csv_upload: "CSV upload",
+};
+
+const sourceStatusNames: Record<string, string> = {
+  ready: "Ready to collect",
+  collecting: "Collecting reviews",
+  collected: "Reviews collected",
+  no_reviews: "No matching reviews",
+  not_configured: "Needs source IDs or API access",
+  unavailable: "Provider unavailable",
+  failed: "Collection failed",
+  ready_for_upload: "Ready for CSV upload",
+  imported: "CSV reviews imported",
 };
 
 function formatDate(value: string | null): string {
@@ -31,10 +44,13 @@ export function AnalysisStatusPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isCollecting, setIsCollecting] = useState(false);
   const [analysisError, setAnalysisError] = useState("");
+  const [collectionMessage, setCollectionMessage] = useState("");
   const [uploadError, setUploadError] = useState("");
   const [uploadResult, setUploadResult] = useState<CsvImportResult | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const collectionRunning = analysis?.sources.some((source) => source.status === "collecting") ?? false;
 
   useEffect(() => {
     let active = true;
@@ -65,6 +81,12 @@ export function AnalysisStatusPage() {
       controller.abort();
     };
   }, [analysisId, reloadKey]);
+
+  useEffect(() => {
+    if (!collectionRunning) return;
+    const timer = window.setInterval(() => setReloadKey((key) => key + 1), 3000);
+    return () => window.clearInterval(timer);
+  }, [analysisId, collectionRunning]);
 
   async function handleCsvUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -106,6 +128,23 @@ export function AnalysisStatusPage() {
     }
   }
 
+  async function handleReviewCollection() {
+    if (!analysisId) return;
+    setAnalysisError("");
+    setCollectionMessage("");
+    setIsCollecting(true);
+    try {
+      const result = await startReviewCollection(analysisId);
+      setAnalysis(result);
+      setCollectionMessage("Collection started. Source status will update as providers respond.");
+      setReloadKey((key) => key + 1);
+    } catch (error: unknown) {
+      setAnalysisError(getApiErrorMessage(error));
+    } finally {
+      setIsCollecting(false);
+    }
+  }
+
   if (isLoading) {
     return (
       <section aria-live="polite" className="panel request-state-panel">
@@ -141,7 +180,7 @@ export function AnalysisStatusPage() {
               ? "Sentiment and aspect results are ready to explore."
               : analysis.status === "reviews_imported" || analysis.status === "analysis_failed"
               ? "Your request is saved and imported reviews are ready for sentiment analysis."
-              : "Your request is saved. Source connectors are not collecting reviews yet."}
+              : "Your request is saved. Start authorized review collection or import a CSV to continue."}
           </p>
         </div>
         <span className="request-status-badge">
@@ -152,7 +191,9 @@ export function AnalysisStatusPage() {
             ? "Sentiment analyzed"
             : analysis.status === "reviews_imported" || analysis.status === "analysis_failed"
               ? "Reviews imported"
-              : analysis.status === "analysis_queued" || analysis.status === "analysis_running"
+              : analysis.status === "collection_queued" || collectionRunning
+                ? "Collection in progress"
+                : analysis.status === "analysis_queued" || analysis.status === "analysis_running"
                 ? "Analysis in progress"
                 : "Awaiting collection"}
         </span>
@@ -167,7 +208,7 @@ export function AnalysisStatusPage() {
               ? `${reviewLabel(analysis.sources.reduce((total, source) => total + source.reviews_found, 0))} analyzed with sentiment and aspect categories.`
               : analysis.status === "reviews_imported" || analysis.status === "analysis_failed"
               ? `${reviewLabel(analysis.sources.reduce((total, source) => total + source.reviews_found, 0))} stored with source attribution and ready for analysis.`
-              : "Details are saved in your local development workspace. This request contains no collected reviews yet."}
+              : "This request has no reviews yet. Start collection from a configured source or import a CSV."}
           </p>
         </div>
       </section>
@@ -210,7 +251,7 @@ export function AnalysisStatusPage() {
                         ? "CSV reviews imported"
                         : source.status === "ready_for_upload"
                           ? "Ready for CSV upload"
-                          : source.error_message || source.status}
+                          : source.error_message || sourceStatusNames[source.status] || source.status}
                       {" · "}{reviewLabel(source.reviews_found)}
                     </small>
                   </span>
@@ -258,8 +299,23 @@ export function AnalysisStatusPage() {
               : "No reviews have been collected or analysed."}
           </div>
           {analysisError && <p className="analysis-error" role="alert">{analysisError}</p>}
-          {analysis.sources.some((source) => source.reviews_found > 0) && (
+          {collectionMessage && <p className="csv-upload-message csv-upload-success" role="status">{collectionMessage}</p>}
+          {(analysis.sources.some((source) => source.platform !== "csv_upload") || analysis.sources.some((source) => source.reviews_found > 0)) && (
             <div className="analysis-action-list">
+              {analysis.sources.some((source) => source.platform !== "csv_upload") && (
+                <button
+                  className="button button-primary request-explorer-link"
+                  disabled={isCollecting || collectionRunning}
+                  onClick={() => void handleReviewCollection()}
+                  type="button"
+                >
+                  {isCollecting || collectionRunning ? <LoaderCircle className="loading-icon" size={15} /> : <RotateCw size={15} />}
+                  {collectionRunning ? "Collecting reviews..." : isCollecting ? "Starting collection..." : "Collect reviews"}
+                  <ArrowRight size={14} />
+                </button>
+              )}
+              {analysis.sources.some((source) => source.reviews_found > 0) && (
+                <>
               <button
                 className="button button-primary request-explorer-link"
                 disabled={isAnalyzing || analysis.status === "analysis_queued" || analysis.status === "analysis_running"}
@@ -284,6 +340,8 @@ export function AnalysisStatusPage() {
                 <Link className="text-link" to={`/insights?analysis_id=${encodeURIComponent(analysis.id)}`}>
                   View evidence-linked insights <ArrowRight size={14} />
                 </Link>
+              )}
+                </>
               )}
             </div>
           )}

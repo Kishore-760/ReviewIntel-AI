@@ -10,7 +10,7 @@ The app now has a Supabase Auth integration and a Render Blueprint in `render.ya
 - Production API routes require authentication. The local development workspace owner remains available only when `APP_ENV=development`.
 - The Render Blueprint can run the Python API and static frontend on Render's free plans, using SQLite inside the API instance.
 
-The current free-tier deployment uses **temporary SQLite**, not Supabase PostgreSQL. Analyses, users, and reviews may be lost when Render restarts, redeploys, or sleeps the free instance. Treat it as a demo only; do not upload important or sensitive review data. To retain data, privately configure `DATABASE_URL` with the Supabase session-pooler URI in the Render API service's environment settings. Free Render services can sleep when idle and have ephemeral local filesystems; report files are regenerated from saved analysis data when needed. Online review collection is still not implemented; reviews are imported from CSV. Sentiment processing remains an in-process task.
+The current free-tier deployment uses **temporary SQLite**, not Supabase PostgreSQL. Analyses, users, and reviews may be lost when Render restarts, redeploys, or sleeps the free instance. Treat it as a demo only; do not upload important or sensitive review data. To retain data, privately configure `DATABASE_URL` with the Supabase session-pooler URI in the Render API service's environment settings. Free Render services can sleep when idle and have ephemeral local filesystems; report files are regenerated from saved analysis data when needed. Online review collection is available only after the required provider credentials and source identifiers are configured. Collection runs as an in-process task and is not durable across service restarts. See [review collection setup](./review-collection.md). Sentiment processing also remains an in-process task.
 
 ## Supabase setup
 
@@ -65,8 +65,8 @@ With the example environment, authentication is disabled for local development a
 
 This free deployment is suitable only for trying the application, not a production availability promise. SQLite data and reports can be lost when a free instance restarts, and in-process sentiment work is not durable. Before relying on it for business-critical data:
 
-1. Implement authorized review-provider integrations with source-specific rate limits, credentials, failure states, and attribution.
-2. Move sentiment work to a durable, bounded queue with observable job state and retry policy.
+1. Configure and validate each authorized review-provider integration, credentials, identifiers, and quotas as described in `review-collection.md`.
+2. Move collection and sentiment work to a durable, bounded queue with observable job state and retry policy.
 3. Replace local report files with private object storage if multiple instances, stronger retention guarantees, or backups are needed.
 4. Configure backups, TLS, restricted network access, monitoring, privacy retention, and data-processing requirements for every enabled source.
 5. Add browser-driven end-to-end tests and a staging deployment before enabling public traffic.

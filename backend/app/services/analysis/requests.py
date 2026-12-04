@@ -12,6 +12,7 @@ SOURCE_PLATFORMS = {
     "reddit": "reddit",
     "youtube": "youtube",
     "trustpilot": "trustpilot",
+    "authorized-website": "authorized_website",
     "csv": "csv_upload",
 }
 
@@ -73,6 +74,7 @@ def create_analysis_request(db: Session, owner: User, request: AnalysisCreate) -
             "website_url": str(request.website_url) if request.website_url else None,
             "industry": request.industry,
             "product_category": request.product_category,
+            "source_identifiers": request.source_identifiers.model_dump(exclude_none=True),
         },
         period_start=request.period_start,
         period_end=request.period_end,

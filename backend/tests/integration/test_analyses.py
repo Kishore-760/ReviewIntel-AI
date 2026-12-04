@@ -1,12 +1,18 @@
+from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from docx import Document
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
+from app.models import Review
+from app.api.v1.endpoints import analyses as analyses_endpoint
+from app.services.collection import review_collection
+from app.services.collection.connectors.collectors import CollectedReview
 from app.services.collection.connectors.registry import ConnectorRegistry
 
 
@@ -60,6 +66,125 @@ def test_product_only_analysis_preserves_search_details(client: TestClient) -> N
     assert body["product_name"] == "Standalone Product"
     assert body["website_url"] == "https://example.com/product"
     assert body["subject_name"] == "Standalone Product"
+
+
+def test_source_identifiers_are_validated_and_saved(
+    client: TestClient,
+    test_session_factory: sessionmaker[Session],
+) -> None:
+    response = client.post(
+        "/api/v1/analyses",
+        json={
+            "product_name": "ReviewIntel Demo App",
+            "requested_sources": ["google-play", "youtube"],
+            "source_identifiers": {
+                "google_play_package_name": "com.example.reviewintel",
+                "youtube_video_ids": ["abcdefghijk"],
+            },
+        },
+    )
+
+    assert response.status_code == 201
+    with test_session_factory() as db:
+        from app.models import AnalysisJob
+
+        saved = db.get(AnalysisJob, response.json()["id"])
+        assert saved is not None
+        assert saved.input_details["source_identifiers"] == {
+            "google_play_package_name": "com.example.reviewintel",
+            "youtube_video_ids": ["abcdefghijk"],
+        }
+
+
+def test_source_identifiers_reject_invalid_provider_ids(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/analyses",
+        json={
+            "company_name": "Invalid source ID",
+            "requested_sources": ["app-store"],
+            "source_identifiers": {"app_store_id": "not-a-numeric-id"},
+        },
+    )
+
+    assert response.status_code == 422
+    assert "Apple App Store ID must contain only digits." in response.text
+
+
+def test_collection_reports_unconfigured_sources_without_inventing_reviews(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    test_session_factory: sessionmaker[Session],
+) -> None:
+    monkeypatch.setattr(
+        analyses_endpoint,
+        "engine",
+        test_session_factory.kw["bind"],
+    )
+    created = client.post(
+        "/api/v1/analyses",
+        json={
+            "company_name": "Unconfigured providers",
+            "requested_sources": [
+                "google-play",
+                "app-store",
+                "reddit",
+                "youtube",
+                "trustpilot",
+                "authorized-website",
+            ],
+        },
+    ).json()
+
+    response = client.post(f"/api/v1/analyses/{created['id']}/reviews/collect")
+
+    assert response.status_code == 202
+    fetched = client.get(f"/api/v1/analyses/{created['id']}").json()
+    assert fetched["status"] == "awaiting_collection"
+    assert all(source["status"] == "not_configured" for source in fetched["sources"])
+    assert all(source["reviews_found"] == 0 for source in fetched["sources"])
+
+
+def test_collection_persists_reviews_and_skips_duplicates(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    test_session_factory: sessionmaker[Session],
+) -> None:
+    monkeypatch.setattr(analyses_endpoint, "engine", test_session_factory.kw["bind"])
+    monkeypatch.setattr(
+        review_collection,
+        "collect_source",
+        lambda *_: [
+            CollectedReview(
+                external_review_id="review-1",
+                text="  Actual customer review  ",
+                rating=5,
+                review_date=datetime(2026, 3, 1, tzinfo=UTC),
+                product_version="2.1",
+                review_url="https://reviews.example/review-1",
+            )
+        ],
+    )
+    created = client.post(
+        "/api/v1/analyses",
+        json={"company_name": "Collected Company", "requested_sources": ["google-play"]},
+    ).json()
+
+    for _ in range(2):
+        response = client.post(f"/api/v1/analyses/{created['id']}/reviews/collect")
+        assert response.status_code == 202
+
+    fetched = client.get(f"/api/v1/analyses/{created['id']}").json()
+    assert fetched["status"] == "reviews_imported"
+    assert fetched["sources"][0]["status"] == "collected"
+    assert fetched["sources"][0]["reviews_found"] == 1
+    with test_session_factory() as db:
+        reviews = db.scalars(
+            select(Review).where(Review.analysis_id == created["id"])
+        ).all()
+    assert len(reviews) == 1
+    assert reviews[0].text == "Actual customer review"
+    assert reviews[0].provenance == "collected"
+    assert reviews[0].is_demo is False
 
 
 def test_analysis_request_requires_company_or_product_name(client: TestClient) -> None:
@@ -246,7 +371,7 @@ def test_csv_import_excludes_reviews_outside_analysis_period(client: TestClient)
     }
 
 
-def test_connector_registry_reports_credentials_without_claiming_collection(
+def test_connector_registry_reports_configured_collection_access(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -257,8 +382,8 @@ def test_connector_registry_reports_credentials_without_claiming_collection(
     configured_provider = registry.get_status("youtube")
     csv_upload = registry.get_status("csv_upload")
 
-    assert configured_provider.status == "not_implemented"
-    assert "not implemented" in configured_provider.message.lower()
+    assert configured_provider.status == "ready"
+    assert "start collection" in configured_provider.message.lower()
     assert csv_upload.status == "ready_for_upload"
 
 

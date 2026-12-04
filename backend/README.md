@@ -1,6 +1,6 @@
 # ReviewIntel AI backend
 
-FastAPI and SQLAlchemy backend. Analysis requests, validated CSV imports, paginated review search/filtering, background sentiment analysis, and aspect categories are available through the versioned API. Online source collection and authentication are not implemented yet.
+FastAPI and SQLAlchemy backend. The versioned API supports authenticated analysis requests, authorized review collection, validated CSV imports, paginated review search/filtering, sentiment and aspect analysis, analytics, insights, comparisons, and report generation.
 
 ## Requirements
 
@@ -27,11 +27,11 @@ python -m uvicorn app.main:app --reload
 
 Open `http://127.0.0.1:8000/docs` for the interactive API documentation. Database schema changes are applied with Alembic; the API does not silently create or migrate tables during startup.
 
-The analysis request endpoints are `POST /api/v1/analyses` and `GET /api/v1/analyses/{analysis_id}`. In development, requests are stored under a local workspace owner. Analysis creation intentionally returns `503` outside `APP_ENV=development` until authentication and authorization are implemented; do not expose this unauthenticated development workflow as a production service.
+The analysis request endpoints are `POST /api/v1/analyses` and `GET /api/v1/analyses/{analysis_id}`. Online collection starts explicitly through `POST /api/v1/analyses/{analysis_id}/reviews/collect`; it runs in an in-process background task and updates each selected source status. See [../docs/review-collection.md](../docs/review-collection.md) for supported APIs, identifiers, credentials, rate/volume limits, and source access requirements.
 
-The CSV endpoint is `POST /api/v1/analyses/{analysis_id}/reviews/import` with multipart field `file`. Provider credentials are read from server-side environment configuration into Pydantic `SecretStr` settings and are never returned by the API. A configured provider is still reported as `not_implemented` until an authorized collection adapter exists; configuration alone does not imply collection.
+The CSV endpoint is `POST /api/v1/analyses/{analysis_id}/reviews/import` with multipart field `file`. Provider credentials are read from server-side environment configuration into Pydantic `SecretStr` settings and are never returned by the API. Collection only uses credentials and product identifiers supplied by the deployment operator or the signed-in user for the selected analysis.
 
-Created requests have status `awaiting_collection`. Selected source statuses are reported as `not_configured`, `not_implemented`, or `ready_for_upload`. Importing actual CSV rows changes the analysis status to `reviews_imported`; it does not run sentiment analysis.
+Created requests have status `awaiting_collection`. Selected sources progress through `collecting`, `collected`, `no_reviews`, `not_configured`, `unavailable`, or `failed`; CSV is reported as `ready_for_upload`. Importing or collecting actual reviews changes the analysis status to `reviews_imported`; it does not run sentiment analysis.
 
 `GET /api/v1/analyses/{analysis_id}/reviews` returns paginated review records, available source/category/sentiment filter values, review provenance, and original source URLs. Query parameters include `search`, `source`, `rating`, `sentiment`, `category`, `date_from`, `date_to`, `page`, and `page_size`. Sentiment and category filters only return useful options after analysis results exist.
 

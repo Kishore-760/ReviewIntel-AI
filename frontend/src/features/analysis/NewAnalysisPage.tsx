@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { createAnalysis, getApiErrorMessage } from "../../lib/api";
-import type { AnalysisCreateRequest, ReviewSourceName } from "../../types/analysis";
+import type { AnalysisCreateRequest, ReviewSourceName, SourceIdentifiers } from "../../types/analysis";
 
 const sources: { id: ReviewSourceName; name: string; detail: string }[] = [
   { id: "google-play", name: "Google Play", detail: "Android app reviews" },
@@ -11,6 +11,7 @@ const sources: { id: ReviewSourceName; name: string; detail: string }[] = [
   { id: "reddit", name: "Reddit", detail: "Community discussions" },
   { id: "youtube", name: "YouTube", detail: "Video comments" },
   { id: "trustpilot", name: "Trustpilot", detail: "Company reviews" },
+  { id: "authorized-website", name: "Authorized review provider", detail: "Other connected review sites" },
   { id: "csv", name: "CSV upload", detail: "Bring your own reviews" },
 ];
 
@@ -23,6 +24,12 @@ export function NewAnalysisPage() {
   const [productCategory, setProductCategory] = useState("");
   const [periodStart, setPeriodStart] = useState("");
   const [periodEnd, setPeriodEnd] = useState("");
+  const [googlePlayPackageName, setGooglePlayPackageName] = useState("");
+  const [appStoreId, setAppStoreId] = useState("");
+  const [youtubeVideoIds, setYoutubeVideoIds] = useState("");
+  const [youtubeChannelId, setYoutubeChannelId] = useState("");
+  const [trustpilotBusinessUnitId, setTrustpilotBusinessUnitId] = useState("");
+  const [authorizedWebsiteEntityId, setAuthorizedWebsiteEntityId] = useState("");
   const [selectedSources, setSelectedSources] = useState<ReviewSourceName[]>([]);
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -52,6 +59,14 @@ export function NewAnalysisPage() {
       period_start: periodStart || undefined,
       period_end: periodEnd || undefined,
       requested_sources: selectedSources,
+      source_identifiers: {
+        google_play_package_name: googlePlayPackageName.trim() || undefined,
+        app_store_id: appStoreId.trim() || undefined,
+        youtube_video_ids: youtubeVideoIds.split(",").map((id) => id.trim()).filter(Boolean),
+        youtube_channel_id: youtubeChannelId.trim() || undefined,
+        trustpilot_business_unit_id: trustpilotBusinessUnitId.trim() || undefined,
+        authorized_website_entity_id: authorizedWebsiteEntityId.trim() || undefined,
+      } satisfies SourceIdentifiers,
     };
 
     setIsSubmitting(true);
@@ -210,11 +225,51 @@ export function NewAnalysisPage() {
                 );
               })}
             </div>
+            {selectedSources.some((source) => source !== "csv") && (
+              <div className="form-fields source-identifier-fields">
+                {selectedSources.includes("google-play") && (
+                  <label className="field">
+                    <span>Google Play package name <span className="optional-label">OPTIONAL</span></span>
+                    <input onChange={(event) => setGooglePlayPackageName(event.target.value)} placeholder="com.example.app" value={googlePlayPackageName} />
+                  </label>
+                )}
+                {selectedSources.includes("app-store") && (
+                  <label className="field">
+                    <span>Apple App Store ID <span className="optional-label">OPTIONAL</span></span>
+                    <input inputMode="numeric" onChange={(event) => setAppStoreId(event.target.value)} placeholder="1234567890" value={appStoreId} />
+                  </label>
+                )}
+                {selectedSources.includes("youtube") && (
+                  <>
+                    <label className="field">
+                      <span>YouTube video IDs <span className="optional-label">OPTIONAL</span></span>
+                      <input onChange={(event) => setYoutubeVideoIds(event.target.value)} placeholder="Comma-separated, max 5" value={youtubeVideoIds} />
+                    </label>
+                    <label className="field">
+                      <span>YouTube channel ID <span className="optional-label">OPTIONAL</span></span>
+                      <input onChange={(event) => setYoutubeChannelId(event.target.value)} placeholder="UC..." value={youtubeChannelId} />
+                    </label>
+                  </>
+                )}
+                {selectedSources.includes("trustpilot") && (
+                  <label className="field">
+                    <span>Trustpilot business unit ID <span className="optional-label">OPTIONAL</span></span>
+                    <input onChange={(event) => setTrustpilotBusinessUnitId(event.target.value)} placeholder="Business unit ID" value={trustpilotBusinessUnitId} />
+                  </label>
+                )}
+                {selectedSources.includes("authorized-website") && (
+                  <label className="field">
+                    <span>Authorized provider entity ID <span className="optional-label">OPTIONAL</span></span>
+                    <input onChange={(event) => setAuthorizedWebsiteEntityId(event.target.value)} placeholder="Provider-specific company or product ID" value={authorizedWebsiteEntityId} />
+                  </label>
+                )}
+              </div>
+            )}
             <div className="inline-hint source-hint"><ShieldCheck size={15} /> Unavailable sources will be reported clearly; they won’t block other sources.</div>
           </div>
 
           <div aria-live="polite" className="form-submit-area">
-            <p>Saving creates an analysis request. Reviews are not collected until source integrations are available.</p>
+            <p>Create the request, then start collection. Sources require server-side authorized API access; IDs help identify the exact app or product.</p>
             <button className="button button-primary" disabled={isSubmitting} type="submit">
               {isSubmitting ? <LoaderCircle className="loading-icon" size={16} /> : <Search size={16} />}
               {isSubmitting ? "Saving analysis..." : "Create analysis"}

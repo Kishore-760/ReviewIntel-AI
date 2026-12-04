@@ -4,7 +4,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.session import get_db
+from app.db.session import engine, get_db
 from app.models import GeneratedReport, User
 from app.schemas.analytics import AnalysisAnalyticsRead
 from app.schemas.analysis import AnalysisCreate, AnalysisRead, CsvImportRead
@@ -18,6 +18,7 @@ from app.services.reviews import get_review_page
 from app.services.analytics import get_analysis_analytics
 from app.services.insights import generate_insights, get_insight_results
 from app.services.collection.csv_import import MAX_CSV_BYTES, import_csv_reviews
+from app.services.collection.review_collection import queue_review_collection
 from app.services.analysis.sentiment import get_model_info
 from app.services.analysis.sentiment_jobs import (
     get_sentiment_results,
@@ -105,6 +106,22 @@ def read_analysis(
     owner: User = Depends(get_current_user),
 ) -> AnalysisRead:
     return get_analysis_for_owner(db, owner, analysis_id)
+
+
+@router.post(
+    "/{analysis_id}/reviews/collect",
+    response_model=AnalysisRead,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Start authorized collection from selected review sources",
+)
+def collect_analysis_reviews(
+    analysis_id: str,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    owner: User = Depends(get_current_user),
+) -> AnalysisRead:
+    analysis = queue_review_collection(db, owner, analysis_id, background_tasks, engine)
+    return AnalysisRead.model_validate(analysis)
 
 
 @router.delete(

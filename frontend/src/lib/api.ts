@@ -69,6 +69,13 @@ export async function getAnalysis(analysisId: string, signal?: AbortSignal): Pro
   return response.data;
 }
 
+export async function startReviewCollection(analysisId: string): Promise<Analysis> {
+  const response = await api.post<Analysis>(
+    `/analyses/${encodeURIComponent(analysisId)}/reviews/collect`,
+  );
+  return response.data;
+}
+
 export async function getAnalysisHistory(
   options: { page?: number; page_size?: number; search?: string },
   signal?: AbortSignal,

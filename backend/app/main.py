@@ -15,7 +15,7 @@ settings = get_settings()
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
-    description="ReviewIntel AI API. Review collection and analysis endpoints will be added in later phases.",
+    description="ReviewIntel AI API for authorized review collection, analysis, insights, and reports.",
 )
 
 app.add_middleware(

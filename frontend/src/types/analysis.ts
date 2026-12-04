@@ -4,7 +4,17 @@ export type ReviewSourceName =
   | "reddit"
   | "youtube"
   | "trustpilot"
+  | "authorized-website"
   | "csv";
+
+export type SourceIdentifiers = {
+  google_play_package_name?: string;
+  app_store_id?: string;
+  youtube_video_ids?: string[];
+  youtube_channel_id?: string;
+  trustpilot_business_unit_id?: string;
+  authorized_website_entity_id?: string;
+};
 
 export type AnalysisCreateRequest = {
   company_name?: string;
@@ -15,6 +25,7 @@ export type AnalysisCreateRequest = {
   period_start?: string;
   period_end?: string;
   requested_sources: ReviewSourceName[];
+  source_identifiers?: SourceIdentifiers;
 };
 
 export type AnalysisSource = {

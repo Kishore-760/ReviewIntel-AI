@@ -16,10 +16,16 @@ class Settings(BaseSettings):
     google_play_package_name: str | None = None
     google_play_service_account_json: SecretStr | None = None
     apple_app_id: str | None = None
+    apple_issuer_id: str | None = None
+    apple_key_id: str | None = None
+    apple_private_key: SecretStr | None = None
     reddit_client_id: SecretStr | None = None
     reddit_client_secret: SecretStr | None = None
+    reddit_refresh_token: SecretStr | None = None
+    reddit_user_agent: str = "ReviewIntelAI/1.0 (authorized review analysis)"
     youtube_api_key: SecretStr | None = None
     trustpilot_api_key: SecretStr | None = None
+    trustpilot_api_base_url: str = "https://api.trustpilot.com/v1"
     review_provider_base_url: str | None = None
     review_provider_api_key: SecretStr | None = None
     sentiment_backend: Literal["lexicon", "transformers"] = "lexicon"

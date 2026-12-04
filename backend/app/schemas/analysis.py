@@ -1,9 +1,57 @@
 from datetime import date, datetime
+import re
 from typing import Literal
 
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-SourceName = Literal["google-play", "app-store", "reddit", "youtube", "trustpilot", "csv"]
+SourceName = Literal[
+    "google-play",
+    "app-store",
+    "reddit",
+    "youtube",
+    "trustpilot",
+    "authorized-website",
+    "csv",
+]
+
+
+class SourceIdentifiers(BaseModel):
+    google_play_package_name: str | None = Field(default=None, max_length=255)
+    app_store_id: str | None = Field(default=None, max_length=32)
+    youtube_video_ids: list[str] = Field(default_factory=list, max_length=5)
+    youtube_channel_id: str | None = Field(default=None, max_length=64)
+    trustpilot_business_unit_id: str | None = Field(default=None, max_length=64)
+    authorized_website_entity_id: str | None = Field(default=None, max_length=256)
+
+    @field_validator("google_play_package_name")
+    @classmethod
+    def validate_package_name(cls, value: str | None) -> str | None:
+        if value is not None and not re.fullmatch(r"[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+", value):
+            raise ValueError("Google Play package name must be a dot-separated app ID.")
+        return value
+
+    @field_validator("app_store_id")
+    @classmethod
+    def validate_app_store_id(cls, value: str | None) -> str | None:
+        if value is not None and not re.fullmatch(r"\d{1,15}", value):
+            raise ValueError("Apple App Store ID must contain only digits.")
+        return value
+
+    @field_validator("youtube_video_ids")
+    @classmethod
+    def validate_youtube_video_ids(cls, values: list[str]) -> list[str]:
+        if any(not re.fullmatch(r"[A-Za-z0-9_-]{11}", value) for value in values):
+            raise ValueError("YouTube video IDs must be 11-character video IDs.")
+        if len(values) != len(set(values)):
+            raise ValueError("YouTube video IDs must be unique.")
+        return values
+
+    @field_validator("youtube_channel_id")
+    @classmethod
+    def validate_youtube_channel_id(cls, value: str | None) -> str | None:
+        if value is not None and not re.fullmatch(r"UC[A-Za-z0-9_-]{22}", value):
+            raise ValueError("YouTube channel ID must be a valid channel ID.")
+        return value
 
 
 class AnalysisCreate(BaseModel):
@@ -14,7 +62,8 @@ class AnalysisCreate(BaseModel):
     product_category: str | None = Field(default=None, max_length=160)
     period_start: date | None = None
     period_end: date | None = None
-    requested_sources: list[SourceName] = Field(default_factory=list, max_length=6)
+    requested_sources: list[SourceName] = Field(default_factory=list, max_length=7)
+    source_identifiers: SourceIdentifiers = Field(default_factory=SourceIdentifiers)
 
     @field_validator(
         "company_name",
@@ -44,7 +93,6 @@ class AnalysisCreate(BaseModel):
         if self.period_start and self.period_end and self.period_start > self.period_end:
             raise ValueError("Analysis start date must be on or before the end date.")
         return self
-
 
 class AnalysisSourceRead(BaseModel):
     platform: str
