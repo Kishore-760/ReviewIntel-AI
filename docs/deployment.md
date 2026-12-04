@@ -28,7 +28,7 @@ The frontend signup flow asks Supabase to return the user to `/login` for email 
 1. In Render, create a Blueprint from [Kishore-760/ReviewIntel-AI](https://github.com/Kishore-760/ReviewIntel-AI) and select the root `render.yaml`.
 2. Enter `SUPABASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` when prompted. The public anon/publishable key is expected in the frontend; do not enter a service-role key.
 3. Keep the Render services on the free plan; this Blueprint does not create a paid Render PostgreSQL database or persistent disk. Without `DATABASE_URL`, the API uses temporary SQLite for this demo.
-4. After the first deployment, confirm the API readiness check at `/health/ready`, then test sign-up, email confirmation, sign-in, analysis creation, and report download. Data can disappear after free-instance restarts.
+4. After the first deployment, confirm the API readiness check at `/api/v1/health/ready`, then test sign-up, email confirmation, sign-in, analysis creation, and report download. Data can disappear after free-instance restarts.
 5. To persist data, privately add `DATABASE_URL` to the API service's environment settings using the Supabase session-pooler URI, then redeploy.
 6. Configure a custom domain and update Render CORS origins and Supabase redirect URLs if desired.
 
