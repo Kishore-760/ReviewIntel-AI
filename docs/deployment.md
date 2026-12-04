@@ -19,13 +19,13 @@ This is deployment configuration, not a live deployment. The GitHub repository i
 3. Use an asymmetric JWT signing key (ES256 or RS256); legacy HS256 signing keys are not supported by this API.
 4. In the Supabase URL configuration, set the production site URL to `https://reviewintel-ai.onrender.com` and add `https://reviewintel-ai.onrender.com/login` to the allowed redirect URLs.
 5. The same project URL is used for backend `SUPABASE_URL` and frontend `VITE_SUPABASE_URL`.
-6. Copy the Supabase PostgreSQL connection string for `DATABASE_URL`. Prefer the Supabase connection pooler when a direct connection is not reachable from Render. Keep this value private.
+6. In the Supabase **Connect** dialog, select **Direct → Session pooler** and copy the PostgreSQL URI for `DATABASE_URL`. Render's free service uses IPv4, while Supabase direct connections may require IPv6. Replace `[YOUR-DATABASE-PASSWORD]` in the URI with the database password you set when creating the project. Keep the completed URI private and enter it directly in Render; never paste it into chat or commit it.
 
 The frontend signup flow asks Supabase to return the user to `/login` for email confirmation. If the Render service names are changed, update the Supabase URLs, `CORS_ORIGINS`, and `VITE_API_BASE_URL` to match.
 
 ## Render setup
 
-1. In Render, create a Blueprint from `https://github.com/Kishore-760/ReviewIntel-AI` and select the root `render.yaml`.
+1. In Render, create a Blueprint from [Kishore-760/ReviewIntel-AI](https://github.com/Kishore-760/ReviewIntel-AI) and select the root `render.yaml`.
 2. Enter `DATABASE_URL`, `SUPABASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` when prompted. The public anon/publishable key is expected in the frontend; do not enter a service-role key.
 3. Keep the Render services on the free plan; this Blueprint does not create a paid Render PostgreSQL database or persistent disk.
 4. After the first deployment, confirm the API readiness check at `/health/ready`, then test sign-up, email confirmation, sign-in, analysis creation, and report download.
