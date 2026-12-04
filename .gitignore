@@ -1,0 +1,14 @@
+.venv/
+**/.venv/
+**/node_modules/
+**/dist/
+**/__pycache__/
+**/.pytest_cache/
+**/.env
+**/.env.*
+!**/.env.example
+**/*.db
+**/*.db-*
+**/generated_reports/
+**/*.py[cod]
+**/*.tsbuildinfo

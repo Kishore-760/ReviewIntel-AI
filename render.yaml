@@ -1,0 +1,52 @@
+services:
+  - type: web
+    name: reviewintel-ai-api
+    runtime: python
+    plan: starter
+    region: oregon
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health/ready
+    disk:
+      name: reviewintel-reports
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: reviewintel-db
+          property: connectionString
+      - key: SUPABASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        value: '["https://reviewintel-ai.onrender.com"]'
+      - key: REPORT_STORAGE_DIR
+        value: /var/data/generated_reports
+
+  - type: web
+    name: reviewintel-ai
+    runtime: static
+    buildCommand: cd frontend && npm ci && npm run build
+    staticPublishPath: frontend/dist
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://reviewintel-ai-api.onrender.com/api/v1
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_ANON_KEY
+        sync: false
+      - key: VITE_REQUIRE_AUTH
+        value: "true"
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+databases:
+  - name: reviewintel-db
+    plan: basic-256mb
+    region: oregon
+    postgresVersion: "16"
