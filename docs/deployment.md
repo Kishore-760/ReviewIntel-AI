@@ -8,28 +8,29 @@ The app now has a Supabase Auth integration and a Render Blueprint in `render.ya
 - API requests include the active Supabase access token.
 - The API verifies JWT signatures against the Supabase JWKS endpoint, checks issuer, audience, and expiry, rejects anonymous/explicitly unverified accounts, and scopes workspace data to the verified Supabase subject.
 - Production API routes require authentication. The local development workspace owner remains available only when `APP_ENV=development`.
-- The Render Blueprint is configured for a free Python API and static frontend, with Supabase PostgreSQL supplied through a private API environment variable.
+- The Render Blueprint can run the Python API and static frontend on Render's free plans, using SQLite inside the API instance.
 
-This is deployment configuration, not a live deployment. The GitHub repository is [Kishore-760/ReviewIntel-AI](https://github.com/Kishore-760/ReviewIntel-AI). A Render account and Supabase project must be connected and configured by the project owner. Free Render services can sleep when idle and have ephemeral local filesystems; report files are regenerated from saved analysis data when needed. Online review collection is still not implemented; reviews are imported from CSV. Sentiment processing remains an in-process task.
+The current free-tier deployment uses **temporary SQLite**, not Supabase PostgreSQL. Analyses, users, and reviews may be lost when Render restarts, redeploys, or sleeps the free instance. Treat it as a demo only; do not upload important or sensitive review data. To retain data, privately configure `DATABASE_URL` with the Supabase session-pooler URI in the Render API service's environment settings. Free Render services can sleep when idle and have ephemeral local filesystems; report files are regenerated from saved analysis data when needed. Online review collection is still not implemented; reviews are imported from CSV. Sentiment processing remains an in-process task.
 
 ## Supabase setup
 
-1. Create a Supabase project. Keep its project URL, public anon/publishable key, and database connection string available for Render configuration. Never use the `service_role` key in the frontend.
+1. Create a Supabase project. Keep its project URL and public anon/publishable key available for Render configuration. Never use the `service_role` key in the frontend.
 2. Enable the Email provider and require email confirmation.
 3. Use an asymmetric JWT signing key (ES256 or RS256); legacy HS256 signing keys are not supported by this API.
 4. In the Supabase URL configuration, set the production site URL to `https://reviewintel-ai.onrender.com` and add `https://reviewintel-ai.onrender.com/login` to the allowed redirect URLs.
 5. The same project URL is used for backend `SUPABASE_URL` and frontend `VITE_SUPABASE_URL`.
-6. In the Supabase **Connect** dialog, select **Direct → Session pooler** and copy the PostgreSQL URI for `DATABASE_URL`. Render's free service uses IPv4, while Supabase direct connections may require IPv6. Replace `[YOUR-DATABASE-PASSWORD]` in the URI with the database password you set when creating the project. Keep the completed URI private and enter it directly in Render; never paste it into chat or commit it.
+6. To retain data, in the Supabase **Connect** dialog select **Direct → Session pooler** and copy the PostgreSQL URI for `DATABASE_URL`. Render's free service uses IPv4, while Supabase direct connections may require IPv6. Replace `[YOUR-DATABASE-PASSWORD]` with the database password you set when creating the project, and enter the completed URI directly in the Render API service's private environment settings. Never paste it into chat or commit it.
 
 The frontend signup flow asks Supabase to return the user to `/login` for email confirmation. If the Render service names are changed, update the Supabase URLs, `CORS_ORIGINS`, and `VITE_API_BASE_URL` to match.
 
 ## Render setup
 
 1. In Render, create a Blueprint from [Kishore-760/ReviewIntel-AI](https://github.com/Kishore-760/ReviewIntel-AI) and select the root `render.yaml`.
-2. Enter `DATABASE_URL`, `SUPABASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` when prompted. The public anon/publishable key is expected in the frontend; do not enter a service-role key.
-3. Keep the Render services on the free plan; this Blueprint does not create a paid Render PostgreSQL database or persistent disk.
-4. After the first deployment, confirm the API readiness check at `/health/ready`, then test sign-up, email confirmation, sign-in, analysis creation, and report download.
-5. Configure a custom domain and update Render CORS origins and Supabase redirect URLs if desired.
+2. Enter `SUPABASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` when prompted. The public anon/publishable key is expected in the frontend; do not enter a service-role key.
+3. Keep the Render services on the free plan; this Blueprint does not create a paid Render PostgreSQL database or persistent disk. Without `DATABASE_URL`, the API uses temporary SQLite for this demo.
+4. After the first deployment, confirm the API readiness check at `/health/ready`, then test sign-up, email confirmation, sign-in, analysis creation, and report download. Data can disappear after free-instance restarts.
+5. To persist data, privately add `DATABASE_URL` to the API service's environment settings using the Supabase session-pooler URI, then redeploy.
+6. Configure a custom domain and update Render CORS origins and Supabase redirect URLs if desired.
 
 The API migrates the Supabase database on startup. PostgreSQL URL schemes are normalized to the installed `psycopg` driver. Free services may take time to wake up after inactivity, and free database availability, size, and pause policies are controlled by Supabase and may change. Check provider terms and quotas before storing important data.
 
@@ -62,7 +63,7 @@ With the example environment, authentication is disabled for local development a
 
 ## Trade-offs and remaining production work
 
-This free deployment is suitable for trying the application, not a production availability promise. Database retention depends on the selected Supabase plan, reports are regenerated after instance restarts, and in-process sentiment work is not durable. Before relying on it for business-critical data:
+This free deployment is suitable only for trying the application, not a production availability promise. SQLite data and reports can be lost when a free instance restarts, and in-process sentiment work is not durable. Before relying on it for business-critical data:
 
 1. Implement authorized review-provider integrations with source-specific rate limits, credentials, failure states, and attribution.
 2. Move sentiment work to a durable, bounded queue with observable job state and retry policy.
