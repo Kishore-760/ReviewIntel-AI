@@ -28,7 +28,7 @@ from app.services.analysis.requests import (
     create_analysis_request,
     get_analysis_for_owner,
 )
-from app.services.reports import create_report, get_report_for_owner, get_report_path
+from app.services.reports import create_report, ensure_report_file, get_report_for_owner
 from app.services.history import delete_analysis as delete_analysis_record
 from app.services.history import get_analysis_history
 
@@ -368,7 +368,7 @@ def download_analysis_report(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report was not found.")
     if report.status != "completed":
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Report is not ready for download.")
-    file_path = get_report_path(report)
+    file_path = ensure_report_file(db, owner, report)
     media_type = (
         "application/pdf"
         if report.format == "pdf"

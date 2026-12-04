@@ -571,6 +571,30 @@ def _compose_context(
     }
 
 
+def _write_report_file(
+    db: Session,
+    owner: User,
+    report: GeneratedReport,
+) -> Path:
+    analysis = get_analysis_for_owner(db, owner, report.analysis_id)
+    request = ReportCreate.model_validate(report.options)
+    reviews = _filtered_reviews(db, analysis, request)
+    context = _compose_context(db, analysis, request, reviews)
+    suffix = ".pdf" if report.format == "pdf" else ".docx"
+    report_path = _report_directory() / f"{report.id}{suffix}"
+    temporary_path = report_path.with_name(f".{report.id}.{uuid4().hex}.tmp{suffix}")
+    try:
+        if report.format == "pdf":
+            _build_pdf(temporary_path, context)
+        else:
+            _build_docx(temporary_path, context)
+        os.replace(temporary_path, report_path)
+    finally:
+        if temporary_path.exists():
+            temporary_path.unlink()
+    return report_path
+
+
 def create_report(db: Session, owner: User, analysis_id: str, request: ReportCreate) -> GeneratedReport:
     analysis = get_analysis_for_owner(db, owner, analysis_id)
     report = GeneratedReport(
@@ -584,18 +608,8 @@ def create_report(db: Session, owner: User, analysis_id: str, request: ReportCre
     db.commit()
     db.refresh(report)
     report_path: Path | None = None
-    temporary_path: Path | None = None
     try:
-        reviews = _filtered_reviews(db, analysis, request)
-        context = _compose_context(db, analysis, request, reviews)
-        suffix = ".pdf" if request.format == "pdf" else ".docx"
-        report_path = _report_directory() / f"{report.id}{suffix}"
-        temporary_path = report_path.with_name(f".{report.id}.{uuid4().hex}.tmp{suffix}")
-        if request.format == "pdf":
-            _build_pdf(temporary_path, context)
-        else:
-            _build_docx(temporary_path, context)
-        os.replace(temporary_path, report_path)
+        report_path = _write_report_file(db, owner, report)
         report.storage_key = report_path.name
         report.status = "completed"
         report.error_message = None
@@ -609,8 +623,6 @@ def create_report(db: Session, owner: User, analysis_id: str, request: ReportCre
             failed_report.status = "failed"
             failed_report.error_message = "Report generation failed. Check the backend logs for details."
             db.commit()
-        if temporary_path and temporary_path.exists():
-            temporary_path.unlink()
         if report_path and report_path.exists():
             report_path.unlink()
         logger.exception("Report generation failed for report_id=%s", report.id)
@@ -637,9 +649,23 @@ def get_report_path(report: GeneratedReport) -> Path:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report file is not available.")
     base = _report_directory()
     path = (base / report.storage_key).resolve()
-    if path.parent != base or not path.is_file():
+    if path.parent != base:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report file is not available.")
     return path
+
+
+def ensure_report_file(db: Session, owner: User, report: GeneratedReport) -> Path:
+    path = get_report_path(report)
+    if path.is_file():
+        return path
+    try:
+        return _write_report_file(db, owner, report)
+    except Exception as exc:
+        logger.exception("Could not regenerate report file for report_id=%s", report.id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="The report file could not be regenerated from its saved analysis.",
+        ) from exc
 
 
 def remove_report_file(report: GeneratedReport) -> None:

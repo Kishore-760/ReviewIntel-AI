@@ -780,6 +780,14 @@ def test_generate_and_download_pdf_and_docx_reports(
         (tmp_path / f"{report_id}.{extension}").is_file()
         for extension, report_id in report_ids.items()
     )
+    lost_pdf_path = tmp_path / f"{report_ids['pdf']}.pdf"
+    lost_pdf_path.unlink()
+    recovered_download = client.get(
+        f"/api/v1/analyses/{created['id']}/reports/{report_ids['pdf']}/download"
+    )
+    assert recovered_download.status_code == 200
+    assert recovered_download.content.startswith(b"%PDF-")
+    assert lost_pdf_path.is_file()
     deleted = client.delete(f"/api/v1/analyses/{created['id']}")
     assert deleted.status_code == 200
     assert not any((tmp_path / f"{report_id}.{extension}").exists() for extension, report_id in report_ids.items())

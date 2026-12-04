@@ -8,30 +8,30 @@ The app now has a Supabase Auth integration and a Render Blueprint in `render.ya
 - API requests include the active Supabase access token.
 - The API verifies JWT signatures against the Supabase JWKS endpoint, checks issuer, audience, and expiry, rejects anonymous/explicitly unverified accounts, and scopes workspace data to the verified Supabase subject.
 - Production API routes require authentication. The local development workspace owner remains available only when `APP_ENV=development`.
-- The Render Blueprint configures a Python API, static frontend, PostgreSQL, a private persistent report disk, and a database readiness check.
+- The Render Blueprint is configured for a free Python API and static frontend, with Supabase PostgreSQL supplied through a private API environment variable.
 
-This is deployment configuration, not a live deployment. A Git remote, Render account, and Supabase project must be connected and configured by the project owner. Online review collection is still not implemented; reviews are imported from CSV. Sentiment processing remains an in-process task, and report files use a mounted disk rather than object storage.
+This is deployment configuration, not a live deployment. The GitHub repository is [Kishore-760/ReviewIntel-AI](https://github.com/Kishore-760/ReviewIntel-AI). A Render account and Supabase project must be connected and configured by the project owner. Free Render services can sleep when idle and have ephemeral local filesystems; report files are regenerated from saved analysis data when needed. Online review collection is still not implemented; reviews are imported from CSV. Sentiment processing remains an in-process task.
 
 ## Supabase setup
 
-1. Create a Supabase project and keep its project URL and public anon/publishable key available for Render configuration. Never use the `service_role` key in the frontend.
+1. Create a Supabase project. Keep its project URL, public anon/publishable key, and database connection string available for Render configuration. Never use the `service_role` key in the frontend.
 2. Enable the Email provider and require email confirmation.
 3. Use an asymmetric JWT signing key (ES256 or RS256); legacy HS256 signing keys are not supported by this API.
 4. In the Supabase URL configuration, set the production site URL to `https://reviewintel-ai.onrender.com` and add `https://reviewintel-ai.onrender.com/login` to the allowed redirect URLs.
 5. The same project URL is used for backend `SUPABASE_URL` and frontend `VITE_SUPABASE_URL`.
+6. Copy the Supabase PostgreSQL connection string for `DATABASE_URL`. Prefer the Supabase connection pooler when a direct connection is not reachable from Render. Keep this value private.
 
 The frontend signup flow asks Supabase to return the user to `/login` for email confirmation. If the Render service names are changed, update the Supabase URLs, `CORS_ORIGINS`, and `VITE_API_BASE_URL` to match.
 
 ## Render setup
 
-1. Push this project to a Git provider that Render can access. The current workspace has no Git repository or remote, so Render cannot build it yet.
-2. In Render, create a Blueprint from that repository and select the root `render.yaml`.
-3. Enter the requested Supabase values for `SUPABASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY`. The public anon/publishable key is expected in the frontend; do not enter a service-role key.
-4. Review the paid Render service and database plans before confirming. The API requires a persistent disk for generated report files.
-5. After the first deployment, confirm the API readiness check at `/health/ready`, then test sign-up, email confirmation, sign-in, analysis creation, and report download.
-6. Configure a custom domain and update Render CORS origins and Supabase redirect URLs if desired.
+1. In Render, create a Blueprint from `https://github.com/Kishore-760/ReviewIntel-AI` and select the root `render.yaml`.
+2. Enter `DATABASE_URL`, `SUPABASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` when prompted. The public anon/publishable key is expected in the frontend; do not enter a service-role key.
+3. Keep the Render services on the free plan; this Blueprint does not create a paid Render PostgreSQL database or persistent disk.
+4. After the first deployment, confirm the API readiness check at `/health/ready`, then test sign-up, email confirmation, sign-in, analysis creation, and report download.
+5. Configure a custom domain and update Render CORS origins and Supabase redirect URLs if desired.
 
-The API migrates the database on startup. PostgreSQL URL schemes supplied by Render are normalized to the installed `psycopg` driver. Keep the Render services in the region configured in the Blueprint where possible.
+The API migrates the Supabase database on startup. PostgreSQL URL schemes are normalized to the installed `psycopg` driver. Free services may take time to wake up after inactivity, and free database availability, size, and pause policies are controlled by Supabase and may change. Check provider terms and quotas before storing important data.
 
 ## Local development
 
@@ -60,9 +60,9 @@ npm run dev
 
 With the example environment, authentication is disabled for local development and the API uses a local development owner. To test Supabase authentication locally, set both frontend Supabase variables, set `VITE_REQUIRE_AUTH=true`, and set the backend `SUPABASE_URL`. Add `http://localhost:5173/login` to Supabase's allowed redirect URLs. Keep secrets in the backend environment only.
 
-## Remaining production work
+## Trade-offs and remaining production work
 
-Before enabling public traffic, also:
+This free deployment is suitable for trying the application, not a production availability promise. Database retention depends on the selected Supabase plan, reports are regenerated after instance restarts, and in-process sentiment work is not durable. Before relying on it for business-critical data:
 
 1. Implement authorized review-provider integrations with source-specific rate limits, credentials, failure states, and attribution.
 2. Move sentiment work to a durable, bounded queue with observable job state and retry policy.
